@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<!-- templates/index.html -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facial Expression Recognition</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            margin: 20px 0;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+        
+        .upload-area:hover {
+            border-color: #007bff;
+        }
+        
+        .upload-area.dragover {
+            border-color: #007bff;
+            background-color: #f0f8ff;
+        }
+        
+        #imagePreview {
+            max-width: 300px;
+            max-height: 300px;
+            margin: 20px auto;
+            display: none;
+        }
+        
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+        }
+        
+        button:hover {
+            background-color: #0056b3;
+        }
+        
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .result {
+            margin-top: 30px;
+            padding: 20px;
+            border-radius: 5px;
+            display: none;
+        }
+        
+        .emotion-result {
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            margin: 10px 0;
+        }
+        
+        .confidence {
+            text-align: center;
+            color: #666;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background-color: #f0f0f0;
+            border-radius: 10px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background-color: #007bff;
+            transition: width 0.3s;
+        }
+        
+        .emotion-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 5px 0;
+            padding: 5px;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Facial Expression Recognition</h1>
+        <p>Upload an image of a face to detect the emotional expression</p>
+        
+        <div class="upload-area" id="uploadArea">
+            <p>Click to upload or drag and drop an image</p>
+            <input type="file" id="imageInput" accept="image/*" style="display: none;">
+            <img id="imagePreview" alt="Image Preview">
+        </div>
+        
+        <div style="text-align: center;">
+            <button onclick="analyzeImage()" id="analyzeBtn" disabled>Analyze Expression</button>
+            <button onclick="resetForm()">Reset</button>
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Analyzing image...</p>
+        </div>
+        
+        <div class="result" id="result">
+            <h2>Analysis Result</h2>
+            <div class="emotion-result" id="emotionResult"></div>
+            <div class="confidence" id="confidenceText"></div>
+            
+            <h3>All Emotions:</h3>
+            <div id="allEmotions"></div>
+        </div>
+    </div>
+
+    <script>
+        const imageInput = document.getElementById('imageInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const imagePreview = document.getElementById('imagePreview');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+        const emotionResult = document.getElementById('emotionResult');
+        const confidenceText = document.getElementById('confidenceText');
+        const allEmotions = document.getElementById('allEmotions');
+        
+        // Upload area click handler
+        uploadArea.addEventListener('click', () => {
+            imageInput.click();
+        });
+        
+        // Drag and drop handlers
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            
+            if (e.dataTransfer.files.length) {
+                handleImageUpload(e.dataTransfer.files[0]);
+            }
+        });
+        
+        // File input change handler
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleImageUpload(e.target.files[0]);
+            }
+        });
+        
+        function handleImageUpload(file) {
+            if (!file.type.match('image.*')) {
+                alert('Please upload an image file');
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                imagePreview.style.display = 'block';
+                analyzeBtn.disabled = false;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        async function analyzeImage() {
+            if (!imageInput.files.length) return;
+            
+            const file = imageInput.files[0];
+            const formData = new FormData();
+            formData.append('image', file);
+            
+            // Show loading, hide result
+            loading.style.display = 'block';
+            result.style.display = 'none';
+            analyzeBtn.disabled = true;
+            
+            try {
+                // For demo purposes, using the demo endpoint
+                // Change to '/predict' after training your model
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                displayResults(data);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Error analyzing image. Please try again.');
+            } finally {
+                loading.style.display = 'none';
+                analyzeBtn.disabled = false;
+            }
+        }
+        
+        function displayResults(data) {
+            if (data.error) {
+                emotionResult.textContent = 'Error: ' + data.error;
+                emotionResult.style.color = 'red';
+            } else {
+                // Display main result
+                emotionResult.textContent = data.emotion.toUpperCase();
+                emotionResult.style.color = '#007bff';
+                
+                confidenceText.textContent = `Confidence: ${(data.confidence * 100).toFixed(1)}%`;
+                
+                // Display all emotions
+                allEmotions.innerHTML = '';
+                for (const [emotion, confidence] of Object.entries(data.all_predictions)) {
+                    const emotionItem = document.createElement('div');
+                    emotionItem.className = 'emotion-item';
+                    
+                    const emotionName = document.createElement('span');
+                    emotionName.textContent = emotion;
+                    
+                    const emotionBar = document.createElement('div');
+                    emotionBar.className = 'progress-bar';
+                    
+                    const emotionFill = document.createElement('div');
+                    emotionFill.className = 'progress-fill';
+                    emotionFill.style.width = `${confidence * 100}%`;
+                    
+                    const emotionPercent = document.createElement('span');
+                    emotionPercent.textContent = `${(confidence * 100).toFixed(1)}%`;
+                    
+                    emotionBar.appendChild(emotionFill);
+                    emotionItem.appendChild(emotionName);
+                    emotionItem.appendChild(emotionBar);
+                    emotionItem.appendChild(emotionPercent);
+                    
+                    allEmotions.appendChild(emotionItem);
+                }
+                
+                // Show note if present (demo mode)
+                if (data.note) {
+                    const note = document.createElement('div');
+                    note.style.marginTop = '20px';
+                    note.style.padding = '10px';
+                    note.style.backgroundColor = '#fff3cd';
+                    note.style.border = '1px solid #ffeaa7';
+                    note.style.borderRadius = '5px';
+                    note.textContent = data.note;
+                    allEmotions.appendChild(note);
+                }
+            }
+            
+            result.style.display = 'block';
+        }
+        
+        function resetForm() {
+            imageInput.value = '';
+            imagePreview.style.display = 'none';
+            analyzeBtn.disabled = true;
+            result.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
